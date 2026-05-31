@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prediction Result</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="header">Prediction Result</div>
+    <div class="page-container result-container">
+        <div class="glass-card result-card">
+            <div class="result-preview">
+                <img src="{{ img_path }}" alt="Uploaded eye image">
+            </div>
+            <div class="result-summary">
+                <h2>Prediction</h2>
+                <p class="result-label">Detected class</p>
+                <div class="result-pill">{{ result }}</div>
+                <a class="secondary-button" href="/">Analyze another image</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

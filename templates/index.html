@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eye Disease Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="header">Eye Disease Detection</div>
+
+    <div class="page-container">
+        <div class="glass-card">
+            <h2>Upload a retinal image</h2>
+            <p class="card-description">Choose a clear eye image from your device and let the model identify any signs of disease.</p>
+            <form action="/" method="POST" enctype="multipart/form-data">
+                <div class="file-upload">
+                    <label for="file">Choose Image</label>
+                    <input type="file" name="file" id="file" required onchange="displayFileName()">
+                    <span id="file-name">No file chosen</span>
+                </div>
+                <button type="submit">Upload & Predict</button>
+            </form>
+        </div>
+
+        <div class="glass-card camera-card">
+            <h2>Live eye capture</h2>
+            <p class="card-description">Open your webcam, capture a live frame, and receive an instant prediction automatically.</p>
+            <div class="video-wrapper">
+                <video id="video" autoplay playsinline muted></video>
+                <div class="capture-overlay">Live camera stream</div>
+            </div>
+            <div class="camera-controls">
+                <button type="button" id="start-btn">Start Camera</button>
+                <button type="button" id="capture-btn">Capture Now</button>
+                <button type="button" id="stop-btn">Stop Camera</button>
+            </div>
+            <div class="camera-status-row">
+                <span id="live-status" class="status">Camera stopped.</span>
+                <span id="countdown-text" class="countdown-text"></span>
+            </div>
+            <div id="prediction-result" class="prediction-result"></div>
+            <div class="result-preview">
+                <img id="captured-img" src="" alt="Captured eye preview">
+            </div>
+        </div>
+    </div>
+
+    <canvas id="canvas" width="224" height="224" style="display:none"></canvas>
+
+    <script>
+        const video = document.getElementById('video');
+        const startButton = document.getElementById('start-btn');
+        const captureButton = document.getElementById('capture-btn');
+        const stopButton = document.getElementById('stop-btn');
+        const statusText = document.getElementById('live-status');
+        const predictionResult = document.getElementById('prediction-result');
+        const capturedImg = document.getElementById('captured-img');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let stream = null;
+        let autoCaptureTimer = null;
+        let countdownTimer = null;
+        const countdownText = document.getElementById('countdown-text');
+
+        function displayFileName() {
+            const fileInput = document.getElementById('file');
+            const fileName = document.getElementById('file-name');
+            fileName.textContent = fileInput.files.length > 0 ? fileInput.files[0].name : 'No file chosen';
+        }
+
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.textContent = 'Camera not supported by this browser.';
+                return;
+            }
+
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                video.srcObject = stream;
+                statusText.textContent = 'Camera started. Preparing capture...';
+                startCountdown(3);
+                clearTimeout(autoCaptureTimer);
+                autoCaptureTimer = setTimeout(captureFrame, 3000);
+            } catch (error) {
+                statusText.textContent = 'Camera error: ' + error.message;
+            }
+        }
+
+        function startCountdown(seconds) {
+            let counter = seconds;
+            countdownText.textContent = `Auto capture in ${counter}s`;
+            clearInterval(countdownTimer);
+            countdownTimer = setInterval(() => {
+                counter -= 1;
+                if (counter > 0) {
+                    countdownText.textContent = `Auto capture in ${counter}s`;
+                } else {
+                    countdownText.textContent = '';
+                    clearInterval(countdownTimer);
+                }
+            }, 1000);
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                video.srcObject = null;
+                statusText.textContent = 'Camera stopped.';
+            }
+            clearTimeout(autoCaptureTimer);
+            clearInterval(countdownTimer);
+            countdownText.textContent = '';
+        }
+
+        function captureFrame() {
+            if (!stream) {
+                statusText.textContent = 'Start the camera first.';
+                return;
+            }
+
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = canvas.toDataURL('image/png');
+            capturedImg.src = imageData;
+            sendCapture(imageData);
+        }
+
+        async function sendCapture(imageData) {
+            statusText.textContent = 'Analyzing eye...';
+            predictionResult.textContent = '';
+
+            try {
+                const response = await fetch('/predict_capture', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_data: imageData })
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Prediction failed');
+                }
+
+                predictionResult.innerHTML = `Result: <strong>${data.result}</strong> <span>(${data.confidence}% confidence)</span>`;
+                statusText.textContent = 'Prediction complete.';
+                capturedImg.src = data.img_data;
+            } catch (error) {
+                statusText.textContent = 'Prediction error: ' + error.message;
+            }
+        }
+
+        startButton.addEventListener('click', startCamera);
+        captureButton.addEventListener('click', captureFrame);
+        stopButton.addEventListener('click', stopCamera);
+
+        window.addEventListener('load', () => {
+            startCamera();
+        });
+    </script>
+</body>
+</html>
